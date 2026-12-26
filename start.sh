@@ -17,7 +17,7 @@ cat > /data/settings.toml <<EOF
 protocol = "ws"
 bind_address = "[::]:$PORT"
 [http_proxy]
-allowed_hosts = {}
+allowed_hosts = []
 EOF
 chown -R luanti:luanti /data || true
 cd /data
