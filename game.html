@@ -103,7 +103,7 @@ function buildHouse(){
 function sendCmd(){const c=document.getElementById('cmdInput').value.trim();if(!c)return;
   document.getElementById('cmdInput').value='';
   const bubble=document.getElementById('bubble');
-  bubble.textContent='والتر: دارم انجامش می‌دم';
+  answering=true;bubble.textContent='والتر: دارم انجامش می‌دم';
   const init=(window.Telegram&&Telegram.WebApp)?Telegram.WebApp.initData:'';
   if(!init){bubble.textContent='والتر: از داخل تلگرام بازم کن تا واقعاً داخل بازی باشم';return}
   const nonce='game'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
@@ -116,7 +116,7 @@ function sendCmd(){const c=document.getElementById('cmdInput').value.trim();if(!
         body:JSON.stringify({initData:init,request_id:nonce})})
       .then(r=>r.json()).then(res=>{
         if(res.status==='done'){clearInterval(poll);
-          bubble.textContent='والتر: '+(res.result.text||'انجام شد');
+          bubble.textContent='والتر: '+(res.result.text||'انجام شد');setTimeout(()=>answering=false,20000);
           document.getElementById('msg').textContent=res.result.text||'انجام شد';}
       }).catch(()=>{});
     },3000);
