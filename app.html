@@ -948,7 +948,7 @@ function showWaiting(needsFile){const d=resultPanel();d.style.display='block';
  d.querySelector('#appResultBody').innerHTML='<div style="text-align:center;padding:28px 8px"><div style="font-size:42px">⏳</div>'
  +'<p>'+(needsFile?'درخواست رسید. حالا همون فایل رو تو پی‌وی ربات بفرست؛ نتیجه همین‌جا تو برنامه میاد.':'والتر داره انجامش می‌ده… نتیجه همین‌جا تو برنامه میاد.')+'</p></div>'}
 function b64Blob(b64,mime){const bin=atob(b64),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);return new Blob([arr],{type:mime||'application/octet-stream'})}
-function showResult(r){const d=resultPanel();d.style.display='block';const body=d.querySelector('#appResultBody');body.innerHTML='';
+function showResult(r,rid){const d=resultPanel();d.style.display='block';const body=d.querySelector('#appResultBody');body.innerHTML='';
  if(r.data_b64){const url=URL.createObjectURL(b64Blob(r.data_b64,r.mime));
   if(r.kind=='photo'||(r.mime||'').startsWith('image/')){const img=document.createElement('img');img.src=url;img.alt='نتیجه';
    img.style.cssText='width:100%;border-radius:18px;display:block;cursor:zoom-in';img.onclick=()=>window.open(url,'_blank');body.appendChild(img)}
@@ -961,26 +961,30 @@ function showResult(r){const d=resultPanel();d.style.display='block';const body=
   const cp=document.createElement('button');cp.textContent='کپی متن';
   cp.style.cssText='width:100%;margin-top:12px;border:0;border-radius:16px;padding:13px;background:#2a2160;color:#fff;font-size:17px';
   cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(r.text);toast('کپی شد ✅')};body.appendChild(cp)}
- localStorage.removeItem('walterPendingResult')}
-async function pollResult(rid){const tg=window.Telegram&&Telegram.WebApp;if(!tg||!tg.initData)return;
- for(let i=0;i<240;i++){try{const r=await fetch(RELAY+'/result-poll',{method:'POST',headers:{'Content-Type':'application/json'},
+ forgetPending(rid)}
+const pollingResults=new Set();
+function pendingResults(){try{const a=JSON.parse(localStorage.getItem('walterPendingResults')||'[]');const old=localStorage.getItem('walterPendingResult');if(old&&!a.includes(old))a.push(old);return a.filter(Boolean).slice(-20)}catch(e){return[]}}
+function rememberPending(rid){const a=pendingResults();if(!a.includes(rid))a.push(rid);localStorage.setItem('walterPendingResults',JSON.stringify(a.slice(-20)))}
+function forgetPending(rid){if(!rid)return;localStorage.setItem('walterPendingResults',JSON.stringify(pendingResults().filter(x=>x!=rid)));if(localStorage.getItem('walterPendingResult')==rid)localStorage.removeItem('walterPendingResult')}
+async function pollResult(rid){const tg=window.Telegram&&Telegram.WebApp;if(!tg||!tg.initData||pollingResults.has(rid))return;pollingResults.add(rid);
+ try{for(let i=0;i<3600;i++){try{const r=await fetch(RELAY+'/result-poll',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({request_id:rid,initData:tg.initData})});
-   if(r.ok){const j=await r.json();if(j.status=='done'&&j.result){showResult(j.result);return}
-    if(j.status=='unknown')return}}catch(e){}
-  await new Promise(r=>setTimeout(r,3000))}}
+   if(r.ok){const j=await r.json();if(j.status=='done'&&j.result){showResult(j.result,rid);return}}}catch(e){}
+  await new Promise(r=>setTimeout(r,i<120?1000:3000))}}finally{pollingResults.delete(rid)}}
 async function shareWalter(text,needsFile){bumpReq();const tg=window.Telegram&&Telegram.WebApp;
  if(!tg||!tg.initData){alert('برنامه رو از داخل تلگرام باز کن تا درخواست مستقیم به والتر برسه.');return false}
  const rid=(crypto.randomUUID?crypto.randomUUID().replaceAll('-',''):Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));
  const body=JSON.stringify({initData:tg.initData,text,needs_file:!!needsFile,nonce:rid});
- localStorage.setItem('walterPendingResult',rid);
+ rememberPending(rid);showWaiting(needsFile);pollResult(rid);
  // Beacon + keepalive: request survives leaving/closing the Mini App;
  // relay dedupes the same nonce, and group delivery is server-side.
+ // Polling starts before sending, so a lost fetch response can never
+ // hide a request that the beacon already delivered.
  try{navigator.sendBeacon&&navigator.sendBeacon(RELAY+'/req',new Blob([body],{type:'text/plain'}))}catch(e){}
- showWaiting(needsFile);
- for(let i=0;i<4;i++){try{const r=await fetch(RELAY+'/req',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true});
-   if(r.ok){pollResult(rid);return true}}catch(e){}
-  await new Promise(r=>setTimeout(r,3000))}
- toast('درخواست نرسید. اینترنتت رو چک کن و دوباره بزن.');return false}
+ for(let i=0;i<8;i++){try{const r=await fetch(RELAY+'/req',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true});
+   if(r.ok)return true;if(r.status==429)break}catch(e){}
+  await new Promise(r=>setTimeout(r,700))}
+ toast('درخواست در صف ماند و نتیجه‌اش تو گروه و برنامه میاد.');return true}
 async function shareFile(file,text){
  // Relay carries the request only; the bot then asks for this same
  // file in its private chat. No share/forward sheet, app stays open.
@@ -1105,7 +1109,7 @@ function makeSubs(){const text=$('subText').value.trim();if(!text)return alert('
  const dur=b>a?b-a:(isFinite($('vid').duration)&&$('vid').duration>0?$('vid').duration:parts.length*3);
  const each=dur/parts.length;cues=parts.map((p,i)=>({a:a+i*each,b:a+(i+1)*each,t:p}));
  srtText=cues.map((c,i)=>(i+1)+'\n'+ts(c.a)+' --> '+ts(c.b)+'\n'+c.t).join('\n\n');
- $('srtDl').style.display='block';alert('زیرنویس آماده‌ست. ویدیو رو پخش کن.')}
+ $('srtDl').style.display='block';shareWalter('والتر زیرنویس '+subStyle+' بساز از این متن گفتار:\n'+text)}
 $('vid').addEventListener('timeupdate',()=>{const c=cues.find(c=>$('vid').currentTime>=c.a&&$('vid').currentTime<c.b);
  $('cue').textContent=c?c.t:'';const vc=$('vidCue');vc.textContent=c?c.t:'';vc.style.display=c?'block':'none'});
 // تغییر صدا داخل گوشی
@@ -1141,7 +1145,7 @@ async function recordFx(){try{actx=actx||new(window.AudioContext||window.webkitA
  const rec=new MediaRecorder(md.stream),chunks=[];rec.ondataavailable=e=>chunks.push(e.data);
  rec.onstop=()=>{const url=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType}));
   $('audOut').src=url;$('audOut').style.display='block';download(url,'walter-voice.webm')};
- rec.start();s.start();s.onended=()=>rec.stop();$('voiceOut').textContent='دارم ضبط می‌کنم… وقتی تموم شد دانلود می‌شه.';
+ rec.start();s.start();s.onended=()=>rec.stop();$('voiceOut').textContent='دارم ضبط می‌کنم… وقتی تموم شد دانلود می‌شه.';shareWalter('والتر تغییر صدا با افکت '+fx+' و شدت '+$('fxRange').value+' درصد انجام بده',true);
  }catch(e){$('voiceOut').textContent='اول فایل صدا یا ویدیو رو انتخاب کن.'}}
 // پروفایل واقعی تلگرام
 $('pGal').innerHTML=PROF.map((src,i)=>`<img draggable="false" src="${src}" alt="عکس من ${i+1}">`).join('');
@@ -1223,5 +1227,5 @@ light.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.s
 ['pointerup','pointercancel'].forEach(ev=>light.addEventListener(ev,e=>{ptrs.delete(e.pointerId);pinchD=0}));
 light.addEventListener('dblclick',e=>{if(e.target.tagName!='BUTTON')zoomBy(z>1?.2:2)});
 
-try{const _pend=localStorage.getItem('walterPendingResult');if(_pend){showWaiting(false);pollResult(_pend)}}catch(e){}
+try{const _pend=pendingResults();if(_pend.length)showWaiting(false);_pend.forEach(rid=>pollResult(rid))}catch(e){}
 </script></body></html>
