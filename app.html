@@ -972,9 +972,13 @@ async function shareWalter(text,needsFile){bumpReq();const tg=window.Telegram&&T
  if(!tg||!tg.initData){alert('برنامه رو از داخل تلگرام باز کن تا درخواست مستقیم به والتر برسه.');return false}
  const rid=(crypto.randomUUID?crypto.randomUUID().replaceAll('-',''):Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));
  const body=JSON.stringify({initData:tg.initData,text,needs_file:!!needsFile,nonce:rid});
+ localStorage.setItem('walterPendingResult',rid);
+ // Beacon + keepalive: request survives leaving/closing the Mini App;
+ // relay dedupes the same nonce, and group delivery is server-side.
+ try{navigator.sendBeacon&&navigator.sendBeacon(RELAY+'/req',new Blob([body],{type:'text/plain'}))}catch(e){}
  showWaiting(needsFile);
- for(let i=0;i<4;i++){try{const r=await fetch(RELAY+'/req',{method:'POST',headers:{'Content-Type':'application/json'},body});
-   if(r.ok){localStorage.setItem('walterPendingResult',rid);pollResult(rid);return true}}catch(e){}
+ for(let i=0;i<4;i++){try{const r=await fetch(RELAY+'/req',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true});
+   if(r.ok){pollResult(rid);return true}}catch(e){}
   await new Promise(r=>setTimeout(r,3000))}
  toast('درخواست نرسید. اینترنتت رو چک کن و دوباره بزن.');return false}
 async function shareFile(file,text){
