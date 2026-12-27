@@ -14,6 +14,7 @@ QUEUE = os.path.join(DATA, "queue.jsonl")
 RESULTS = os.path.join(DATA, "results")
 REQUESTS = os.path.join(DATA, "requests")
 APPFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.html")
+GAMEFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "game.html")
 KEYFILE = os.path.join(DATA, "queue-key.sha256")
 os.makedirs(RESULTS, exist_ok=True)
 os.makedirs(REQUESTS, exist_ok=True)
@@ -50,6 +51,16 @@ class H(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self._json(200, {"ok": True})
     def do_GET(self):
+        if self.path == "/game" or self.path.startswith("/game?"):
+            try:
+                with open(GAMEFILE, "rb") as f: body = f.read()
+            except Exception:
+                return self._json(404, {"ok": False, "error": "game_missing"})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body); return
         if self.path == "/app" or self.path.startswith("/app?"):
             try:
                 with open(APPFILE, "rb") as f: body = f.read()
