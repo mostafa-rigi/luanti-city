@@ -1007,9 +1007,9 @@ $('descFile').addEventListener('change',e=>{const f=e.target.files&&e.target.fil
 async function sendPhoto(){const idea=$('photoIdea').value.trim();
  if(style=='edit'||editPhotoFile){if(!editPhotoFile)return alert('اول عکس رو انتخاب کن');
   if(!idea)return alert('بنویس چی عوض بشه');$('photoIdea').value='';
-  await shareFile(editPhotoFile,'والتر ادیت کن: '+idea);return}
+  await shareFile(editPhotoFile,'والتر ادیت کن: '+idea+' | بالاترین وضوح واقعی و جزئیات کامل برای زوم، فایل اصلی بدون فشرده‌سازی');return}
  if(!idea)return alert('اول ایده رو بنویس');$('photoIdea').value='';
- shareWalter('والتر عکس '+STYLES.find(s=>s[0]==style)[1]+' بساز: '+idea)}
+ shareWalter('والتر عکس '+STYLES.find(s=>s[0]==style)[1]+' بساز: '+idea+' | بالاترین وضوح واقعی و جزئیات کامل برای زوم، فایل اصلی بدون فشرده‌سازی')}
 async function sendDescribe(){if(!descPhotoFile)return alert('اول عکس رو انتخاب کن');
  await shareFile(descPhotoFile,'والتر این عکس چیه و این شخص کیه؟')}
 const TOPICS=['خانه‌ای از شیرینی','نبرد شوالیه و اژدها','شهری روی ابرها','گربه فضانورد','جنگل جادویی','مسابقه در باران','ربات مهربان','جزیره گنج','قطار روی دریا','باغی در ماه'];
@@ -1021,7 +1021,7 @@ const SUBSTYLES=[['کلاسیک','ss-classic','سفید روی مشکی، پای
 $('subStyles').innerHTML=SUBSTYLES
  .map((s,i)=>`<button class="substyle${i==0?' sel':''}" onclick="pickSubStyle('${s[0]}',this)"><span class="sswrap"><img src="${ASSETS['substyle1.jpg']}" alt=""><span class="subpreview ${s[1]}">امروز هوا خیلی قشنگه</span></span><span class="ssname">${s[0]}</span><span class="ssdesc">${s[2]}</span></button>`).join('');
 function sendGame(){const idea=$('gameIdea').value.trim();if(!idea)return alert('ایده رو بنویس');$('gameIdea').value='';
- shareWalter('والتر بازی عکس امروز، موضوع «'+topic+'»: '+idea)}
+ shareWalter('والتر بازی عکس امروز، موضوع «'+topic+'»: '+idea+' | بالاترین وضوح واقعی و جزئیات کامل برای زوم، فایل اصلی بدون فشرده‌سازی')}
 let mood='عاشقانه',writeKind='شعر';
 $('kinds').innerHTML=[['شعر','🪶'],['داستان','📖'],['کپشن','💬'],['پیام','✈️'],['خلاصه','📄']]
  .map(k=>`<button class="kind${k[0]==writeKind?' sel':''}" onclick="pickKind('${k[0]}',this)"><span class="kic">${k[1]}</span><span>${k[0]}</span></button>`).join('');
