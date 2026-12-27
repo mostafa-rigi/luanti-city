@@ -41,6 +41,5 @@ cd /data
 export HOME=/data
 runuser -u luanti -- /usr/bin/luantiserver --config /data/luanti.conf --world /data/world --gameid minetest_game &
 /usr/local/bin/lwproxy &
-python3 /usr/local/bin/relay.py &
-wait -n
-exit 1
+# Relay is the public face now; Luanti crashing must not kill it.
+exec python3 /usr/local/bin/relay.py
