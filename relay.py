@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Walter app request relay (2026-12-27).
-# The Mini App POSTs {initData,text,needs_file,nonce} to /req and stays
+# The Mini App POSTs {initData,text,needs_file,nonce,file_b64?} to /req
 # open (sendData closed it). Walter polls /queue with a secret key and
 # verifies the sender is a Gap member before queueing for the main brain.
 # Everything else is proxied to lwproxy so the Luanti city keeps working.
@@ -133,10 +133,28 @@ class H(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if self.path.startswith("/req"):
             try:
-                n = min(int(self.headers.get("Content-Length", "0")), 65536)
+                # Edit/describe uploads ride with the request as base64
+                # (app compresses images first); cap the whole body.
+                n = int(self.headers.get("Content-Length", "0"))
+                if n > 9 * 1024 * 1024:
+                    return self._json(413, {"ok": False})
                 payload = json.loads(self.rfile.read(n) or b"{}")
             except Exception:
                 return self._json(400, {"ok": False})
+            file_b64 = str(payload.get("file_b64") or "")
+            file_mime = str(payload.get("file_mime") or "")[:100]
+            file_name = os.path.basename(str(payload.get("file_name") or "upload"))[:120]
+            if file_b64:
+                if len(file_b64) > 6 * 1024 * 1024:
+                    return self._json(413, {"ok": False})
+                if not (file_mime.startswith("image/") or file_mime in ("video/webm", "video/mp4")):
+                    return self._json(400, {"ok": False})
+                try:
+                    raw = base64.b64decode(file_b64, validate=True)
+                except Exception:
+                    return self._json(400, {"ok": False})
+                if not raw or len(raw) > 4_500_000:
+                    return self._json(413, {"ok": False})
             text = str(payload.get("text") or "").strip()[:3500]
             init = str(payload.get("initData") or "")[:4096]
             nonce = str(payload.get("nonce") or "")[:64]
@@ -163,7 +181,9 @@ class H(BaseHTTPRequestHandler):
                     json.dump({"uid": uid, "ts": now}, f)
                 with open(QUEUE, "a") as f:
                     f.write(json.dumps({"text": text, "initData": init,
-                        "needs_file": bool(payload.get("needs_file")),
+                        "needs_file": bool(payload.get("needs_file")) and not file_b64,
+                        "file_b64": file_b64, "file_mime": file_mime,
+                        "file_name": file_name,
                         "nonce": nonce, "ts": now}) + "\n")
             return self._json(200, {"ok": True, "request_id": nonce})
         return self._proxy()

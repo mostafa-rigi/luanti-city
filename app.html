@@ -946,7 +946,7 @@ function resultPanel(){let d=document.getElementById('appResult');if(d)return d;
  return d}
 function showWaiting(needsFile){const d=resultPanel();d.style.display='block';
  d.querySelector('#appResultBody').innerHTML='<div style="text-align:center;padding:28px 8px"><div style="font-size:42px">⏳</div>'
- +'<p>'+(needsFile?'درخواست رسید. حالا همون فایل رو تو پی‌وی ربات بفرست؛ نتیجه همین‌جا تو برنامه میاد.':'والتر داره انجامش می‌ده… نتیجه همین‌جا تو برنامه میاد.')+'</p></div>'}
+ +'<p>'+(needsFile=='upload'?'عکس داره فرستاده می‌شه… برنامه رو نبند؛ نتیجه همین‌جا تو برنامه و گروه میاد.':needsFile?'درخواست رسید. حالا همون فایل رو تو پی‌وی ربات بفرست؛ نتیجه همین‌جا تو برنامه میاد.':'والتر داره انجامش می‌ده… نتیجه همین‌جا تو برنامه میاد.')+'</p></div>'}
 function b64Blob(b64,mime){const bin=atob(b64),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);return new Blob([arr],{type:mime||'application/octet-stream'})}
 function showResult(r,rid){const d=resultPanel();d.style.display='block';const body=d.querySelector('#appResultBody');body.innerHTML='';
  if(r.data_b64){const url=URL.createObjectURL(b64Blob(r.data_b64,r.mime));
@@ -971,25 +971,43 @@ async function pollResult(rid){const tg=window.Telegram&&Telegram.WebApp;if(!tg|
    body:JSON.stringify({request_id:rid,initData:tg.initData})});
    if(r.ok){const j=await r.json();if(j.status=='done'&&j.result){showResult(j.result,rid);return}}}catch(e){}
   await new Promise(r=>setTimeout(r,i<120?1000:3000))}}finally{pollingResults.delete(rid)}}
-async function shareWalter(text,needsFile){bumpReq();const tg=window.Telegram&&Telegram.WebApp;
+async function shareWalter(text,needsFile,upload){bumpReq();const tg=window.Telegram&&Telegram.WebApp;
  if(!tg||!tg.initData){alert('برنامه رو از داخل تلگرام باز کن تا درخواست مستقیم به والتر برسه.');return false}
  const rid=(crypto.randomUUID?crypto.randomUUID().replaceAll('-',''):Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));
- const body=JSON.stringify({initData:tg.initData,text,needs_file:!!needsFile,nonce:rid});
- rememberPending(rid);showWaiting(needsFile);pollResult(rid);
- // Beacon + keepalive: request survives leaving/closing the Mini App;
- // relay dedupes the same nonce, and group delivery is server-side.
- // Polling starts before sending, so a lost fetch response can never
- // hide a request that the beacon already delivered.
- try{navigator.sendBeacon&&navigator.sendBeacon(RELAY+'/req',new Blob([body],{type:'text/plain'}))}catch(e){}
- for(let i=0;i<8;i++){try{const r=await fetch(RELAY+'/req',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:true});
-   if(r.ok)return true;if(r.status==429)break}catch(e){}
+ const body=JSON.stringify({initData:tg.initData,text,needs_file:!!needsFile&&!upload,nonce:rid,...(upload||{})});
+ rememberPending(rid);showWaiting(upload?'upload':needsFile);pollResult(rid);
+ // Beacon/keepalive bodies are capped (~64KB), so uploads use a normal
+ // awaited fetch with the same nonce; the relay dedupes retries and
+ // group delivery stays server-side with the prompt never posted.
+ if(!upload){try{navigator.sendBeacon&&navigator.sendBeacon(RELAY+'/req',new Blob([body],{type:'text/plain'}))}catch(e){}}
+ for(let i=0;i<8;i++){try{const r=await fetch(RELAY+'/req',{method:'POST',headers:{'Content-Type':'application/json'},body,...(upload?{}:{keepalive:true})});
+   if(r.ok){if(upload)showWaiting(false);return true}if(r.status==429||r.status==413)break}catch(e){}
   await new Promise(r=>setTimeout(r,700))}
+ if(upload){forgetPending(rid);alert('عکس فرستاده نشد. اینترنت رو چک کن و دوباره بزن.');return false}
  toast('درخواست در صف ماند و نتیجه‌اش تو گروه و برنامه میاد.');return true}
+function blobB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=rej;r.readAsDataURL(blob)})}
+async function uploadOf(file){
+ // Compress/resize images in-phone, keep quality: max 2048px JPEG.
+ const isImg=file.type&&file.type.startsWith('image/');
+ if(isImg){try{
+  let bmp=null;try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){bmp=await createImageBitmap(file)}
+  for(const [maxDim,q] of [[2048,.92],[2048,.85],[1600,.85],[1280,.8]]){
+   const sc=Math.min(1,maxDim/Math.max(bmp.width,bmp.height));
+   const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);
+   c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));
+   if(blob&&blob.size<=3200000)return{file_b64:await blobB64(blob),file_mime:'image/jpeg',file_name:'upload.jpg'};
+  }
+ }catch(e){}}
+ if(file.size<=4500000)return{file_b64:await blobB64(file),file_mime:file.type||'application/octet-stream',file_name:file.name||'upload'};
+ return null}
 async function shareFile(file,text){
- // Relay carries the request only; the bot then asks for this same
- // file in its private chat. No share/forward sheet, app stays open.
+ // The file itself uploads with the request (compressed in-phone); no
+ // share/forward sheet and no private-chat file step. Only an oversized
+ // video falls back to the old private-chat file step.
  if(file&&file.name=='walter-trim.webm')download(URL.createObjectURL(file),file.name);
- return shareWalter(text,true)}
+ const upload=file?await uploadOf(file):null;
+ return shareWalter(text,!upload,upload)}
 const STYLES=[['natural','طبیعی','عکس واقعی با نور طبیعی',FULL.natural,'🍃 طبیعی'],
 ['mappaFight','ماپا جنگی','اکشن حماسی انیمه',FULL.mappa,'🔥 ماپا جنگی'],
 ['mappaCalm','ماپا آروم','فضای لطیف و خانوادگی',FULL.calm,'❄️ ماپا آروم'],
