@@ -63,7 +63,7 @@ const walter=new THREE.Group(); walter.position.set(3,0,-1.2); walter.rotation.y
 box(0,1.05,0,.62,.75,.34,0x111111,walter);box(0,1.78,0,.55,.55,.55,0x222222,walter);
 box(0,2.12,0,.85,.1,.85,0x000000,walter);box(0,2.32,0,.55,.32,.55,0x000000,walter);
 function wlimb(x,y){const g=new THREE.Group();g.position.set(x,y,0);walter.add(g);box(0,-.32,0,.24,.68,.24,0x111111,g);return g}
-const waL=wlimb(-.45,1.35),waR=wlimb(.45,1.35); wlimb(-.17,.68); wlimb(.17,.68);
+const waL=wlimb(-.45,1.35),waR=wlimb(.45,1.35); const wlL=wlimb(-.17,.68),wlR=wlimb(.17,.68);
 // panels
 const panel=document.getElementById('panel');
 function openPanel(kind){
@@ -142,9 +142,8 @@ addEventListener('pointerup',e=>{if(e.pointerId===dragId){dragging=false;dragId=
 const keys={};addEventListener('keydown',e=>keys[e.key]=1);addEventListener('keyup',e=>keys[e.key]=0);
 const clock=new THREE.Clock(); let velX=0,velZ=0;
 const tasks=[['دارم کد می‌زنم',0x7dd3fc],['دارم درس آماده می‌کنم',0xa7f3d0],['دارم آهنگ انتخاب می‌کنم',0xfbcfe8],['دارم کارها رو چک می‌کنم',0xfde68a]];
-let taskI=0; setInterval(()=>{taskI=(taskI+1)%tasks.length;
-  document.getElementById('bubble').textContent='والتر: '+tasks[taskI][0];
-  scr.material.color.set(tasks[taskI][1]);},4000);
+const spots=[[3,-1.2,'دارم کد می‌زنم',0x7dd3fc],[-4,3,'دارم درس می‌خونم',0xa7f3d0],[5,5,'دارم آهنگ گوش می‌دم',0xfbcfe8],[-6,-4,'دارم ورزش می‌کنم',0xfde68a],[0,7,'دارم شهر رو می‌سازم',0x86efac],[-2,-7,'دارم کتاب می‌خونم',0xc4b5fd]];
+let spotI=0,wState='work',wTimer=6,wTarget=spots[0];
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
   let mx=jx,mz=jy;
   if(keys.ArrowLeft||keys.a)mx-=1;if(keys.ArrowRight||keys.d)mx+=1;
@@ -162,7 +161,20 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
     const s=Math.sin(t*10)*.7;armL.rotation.x=s;armR.rotation.x=-s;legL.rotation.x=-s;legR.rotation.x=s;
     player.position.y=0;
   }else{velX*=0.8;velZ*=0.8;armL.rotation.x*=0.9;armR.rotation.x*=0.9;legL.rotation.x*=0.9;legR.rotation.x*=0.9;player.position.y=0}
-  waL.rotation.x=-1+Math.sin(t*12)*.18;waR.rotation.x=-1+Math.cos(t*12)*.18; // Walter typing
+  // Walter lives: walks, works, studies, exercises, builds
+  wTimer-=dt;
+  if(wState==='walk'){const dx=wTarget[0]-walter.position.x,dz=wTarget[1]-walter.position.z,d=Math.hypot(dx,dz);
+    if(d<.15){wState='work';wTimer=5+Math.random()*5;walter.rotation.y=Math.PI;
+      if(!answering){document.getElementById('bubble').textContent='والتر: '+wTarget[2];scr.material.color.set(wTarget[3]);}}
+    else{walter.position.x+=dx/d*2.2*dt;walter.position.z+=dz/d*2.2*dt;
+      walter.rotation.y=Math.atan2(dx,dz)+Math.PI;
+      const ws=Math.sin(t*9)*.7;waL.rotation.x=ws;waR.rotation.x=-ws;wlL.rotation.x=-ws;wlR.rotation.x=ws;}}
+  else{wlL.rotation.x*=0.9;wlR.rotation.x*=0.9;
+    if(spotI===3){walter.position.y=Math.abs(Math.sin(t*6))*.35;waL.rotation.x=-2.6;waR.rotation.x=-2.6;}
+    else if(spotI===4){walter.position.y=0;waL.rotation.x=-1.4+Math.sin(t*5)*.5;waR.rotation.x=-1.4+Math.cos(t*5)*.5;}
+    else{walter.position.y=0;waL.rotation.x=-1+Math.sin(t*12)*.18;waR.rotation.x=-1+Math.cos(t*12)*.18;}
+    if(wTimer<=0){let n;do{n=Math.floor(Math.random()*spots.length)}while(n===spotI);spotI=n;wTarget=spots[n];wState='walk';walter.position.y=0;
+      if(!answering)document.getElementById('bubble').textContent='والتر: دارم می‌رم سر کار بعدی';}}
   camYaw+=(tYaw-camYaw)*(1-Math.exp(-dt*18));camPitch+=(tPitch-camPitch)*(1-Math.exp(-dt*18));camera.position.set(player.position.x+Math.sin(camYaw)*9*Math.cos(camPitch),2+Math.sin(camPitch)*8,player.position.z+Math.cos(camYaw)*9*Math.cos(camPitch));
   camera.lookAt(player.position.x,1.2,player.position.z-1);
   renderer.render(scene,camera);}
