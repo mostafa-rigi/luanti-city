@@ -119,4 +119,4 @@ class H(BaseHTTPRequestHandler):
         self.close_connection = True
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("::", PORT), H).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
