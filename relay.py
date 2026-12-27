@@ -4,15 +4,19 @@
 # open (sendData closed it). Walter polls /queue with a secret key and
 # verifies the sender is a Gap member before queueing for the main brain.
 # Everything else is proxied to lwproxy so the Luanti city keeps working.
-import hashlib, json, os, socket, threading, time
+import base64, hashlib, json, os, re, socket, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("PORT", "8080"))
 UPSTREAM = ("127.0.0.1", 8081)
-DATA = "/data/app-relay"
+DATA = os.environ.get("RELAY_DATA", "/data/app-relay")
 QUEUE = os.path.join(DATA, "queue.jsonl")
+RESULTS = os.path.join(DATA, "results")
+REQUESTS = os.path.join(DATA, "requests")
+APPFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.html")
 KEYFILE = os.path.join(DATA, "queue-key.sha256")
-os.makedirs(DATA, exist_ok=True)
+os.makedirs(RESULTS, exist_ok=True)
+os.makedirs(REQUESTS, exist_ok=True)
 lock = threading.Lock()
 seen = {}
 rate = {}
@@ -46,6 +50,16 @@ class H(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self._json(200, {"ok": True})
     def do_GET(self):
+        if self.path == "/app" or self.path.startswith("/app?"):
+            try:
+                with open(APPFILE, "rb") as f: body = f.read()
+            except Exception:
+                return self._json(404, {"ok": False, "error": "app_missing"})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body); return
         if self.path.startswith("/health"):
             return self._json(200, {"ok": True, "relay": "walter-app"})
         if self.path.startswith("/queue"):
@@ -60,6 +74,63 @@ class H(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True, "items": items})
         return self._proxy()
     def do_POST(self):
+        if self.path.startswith("/result-poll"):
+            try:
+                n = min(int(self.headers.get("Content-Length", "0")), 65536)
+                payload = json.loads(self.rfile.read(n) or b"{}")
+            except Exception:
+                return self._json(400, {"ok": False})
+            rid = str(payload.get("request_id") or "")
+            init = str(payload.get("initData") or "")
+            if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", rid):
+                return self._json(400, {"ok": False})
+            try:
+                params = dict(urllib.parse.parse_qsl(init))
+                uid = int(json.loads(params.get("user") or "{}").get("id") or 0)
+            except Exception:
+                uid = 0
+            meta_path = os.path.join(REQUESTS, rid + ".json")
+            result_path = os.path.join(RESULTS, rid + ".json")
+            with lock:
+                if not os.path.exists(meta_path):
+                    return self._json(404, {"ok": False, "status": "unknown"})
+                with open(meta_path) as f: meta = json.load(f)
+                if uid and meta.get("uid") and int(meta["uid"]) != uid:
+                    return self._json(403, {"ok": False})
+                if not os.path.exists(result_path):
+                    return self._json(200, {"ok": True, "status": "waiting"})
+                with open(result_path) as f: result = json.load(f)
+            return self._json(200, {"ok": True, "status": "done", "result": result})
+        if self.path.startswith("/result"):
+            if not key_ok(self.headers.get("X-Queue-Key", "")):
+                return self._json(403, {"ok": False})
+            try:
+                n = min(int(self.headers.get("Content-Length", "0")), 20 * 1024 * 1024)
+                payload = json.loads(self.rfile.read(n) or b"{}")
+            except Exception:
+                return self._json(400, {"ok": False})
+            rid = str(payload.get("request_id") or "")
+            if not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", rid):
+                return self._json(400, {"ok": False})
+            data_b64 = str(payload.get("data_b64") or "")
+            if len(data_b64) > 16 * 1024 * 1024:
+                return self._json(413, {"ok": False})
+            if data_b64:
+                try: base64.b64decode(data_b64, validate=True)
+                except Exception: return self._json(400, {"ok": False})
+            result = {
+                "text": str(payload.get("text") or "")[:20000],
+                "kind": str(payload.get("kind") or "")[:30],
+                "filename": os.path.basename(str(payload.get("filename") or "result"))[:120],
+                "mime": str(payload.get("mime") or "application/octet-stream")[:100],
+                "data_b64": data_b64,
+                "ts": time.time(),
+            }
+            with lock:
+                tmp = os.path.join(RESULTS, rid + ".tmp")
+                with open(tmp, "w") as f: json.dump(result, f)
+                os.replace(tmp, os.path.join(RESULTS, rid + ".json"))
+            return self._json(200, {"ok": True})
         if self.path.startswith("/req"):
             try:
                 n = min(int(self.headers.get("Content-Length", "0")), 65536)
@@ -69,7 +140,7 @@ class H(BaseHTTPRequestHandler):
             text = str(payload.get("text") or "").strip()[:3500]
             init = str(payload.get("initData") or "")[:4096]
             nonce = str(payload.get("nonce") or "")[:64]
-            if not text or not init or not nonce:
+            if not text or not init or not re.fullmatch(r"[A-Za-z0-9_-]{16,80}", nonce):
                 return self._json(400, {"ok": False})
             now = time.time()
             with lock:
@@ -83,11 +154,18 @@ class H(BaseHTTPRequestHandler):
                 if len(hits) >= 20:
                     return self._json(429, {"ok": False})
                 hits.append(now); rate[ip] = hits
+                try:
+                    params = dict(urllib.parse.parse_qsl(init))
+                    uid = int(json.loads(params.get("user") or "{}").get("id") or 0)
+                except Exception:
+                    uid = 0
+                with open(os.path.join(REQUESTS, nonce + ".json"), "w") as f:
+                    json.dump({"uid": uid, "ts": now}, f)
                 with open(QUEUE, "a") as f:
                     f.write(json.dumps({"text": text, "initData": init,
                         "needs_file": bool(payload.get("needs_file")),
                         "nonce": nonce, "ts": now}) + "\n")
-            return self._json(200, {"ok": True})
+            return self._json(200, {"ok": True, "request_id": nonce})
         return self._proxy()
     def _proxy(self):
         # Plain HTTP/WS proxy to lwproxy (Luanti client).
