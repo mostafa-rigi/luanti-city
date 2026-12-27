@@ -119,7 +119,7 @@ function sendCmd(){const c=document.getElementById('cmdInput').value.trim();if(!
           bubble.textContent='والتر: '+(res.result.text||'انجام شد');setTimeout(()=>answering=false,20000);
           document.getElementById('msg').textContent=res.result.text||'انجام شد';}
       }).catch(()=>{});
-    },3000);
+    },800);
     setTimeout(()=>clearInterval(poll),180000);
   }).catch(()=>{bubble.textContent='والتر: اتصال قطع شد'});}
 function doWork(){const c=document.getElementById('cmd').value;
