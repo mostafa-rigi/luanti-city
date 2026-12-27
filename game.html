@@ -13,7 +13,7 @@ button{flex:1;min-width:62px;padding:11px 4px;border:0;border-radius:13px;backgr
 </style></head><body>
 <div id="bar">
 <button onclick="openPanel('study')">درس</button><button onclick="openPanel('music')">آهنگ</button>
-<button onclick="openPanel('code')">کد</button><button onclick="openPanel('work')">کار</button><button onclick="openPanel('twitter')">توئیتر</button>
+<button onclick="openPanel('code')">کد</button><button onclick="openPanel('work')">کار</button><button onclick="openPanel('twitter')">توئیتر</button><button onclick="openPanel('english')">انگلیسی</button>
 </div>
 <div id="panel"></div><div id="joy"><div id="stick"></div></div><div id="msg">با جوی‌استیک راه برو</div>
 <div style="position:fixed;bottom:160px;right:12px;left:160px;z-index:6;display:flex;gap:6px">
@@ -66,9 +66,11 @@ function wlimb(x,y){const g=new THREE.Group();g.position.set(x,y,0);walter.add(g
 const waL=wlimb(-.45,1.35),waR=wlimb(.45,1.35); const wlL=wlimb(-.17,.68),wlR=wlimb(.17,.68);
 // panels
 const panel=document.getElementById('panel');
+function quiz(b,ok){document.getElementById('qres').textContent=ok?'آفرین مصطفی، درسته':'نه، دوباره فکر کن'}
 function openPanel(kind){
   panel.style.display='block';
   if(kind==='study')panel.innerHTML='<h3>درس امروز</h3><p>پایتون: متغیر یعنی یه اسم برای نگه داشتن یه مقدار.</p><p dir="ltr" style="text-align:left">name = "Mostafa"<br>print(name)</p><button onclick="closePanel()">بستن</button>';
+  if(kind==='english')panel.innerHTML='<h3>انگلیسی با والتر</h3><p>درس ۱: سلام و احوالپرسی</p><p dir="ltr" style="text-align:left;font-size:20px"><b>Hello</b> = سلام (هِلو)<br><b>Thank you</b> = ممنون (ثَنک یو)<br><b>Yes</b> = بله (یِس)<br><b>No</b> = نه (نو)<br><b>Goodbye</b> = خداحافظ (گودبای)</p><p>تمرین: Hello یعنی چی؟</p><button onclick="quiz(this,1)">سلام</button> <button onclick="quiz(this,0)">خداحافظ</button> <button onclick="quiz(this,0)">ممنون</button><p id="qres"></p><button onclick="closePanel()">بستن</button>';
   if(kind==='music')panel.innerHTML='<h3>آهنگ</h3><p>موسیقی آروم پیانو برای درس و کار.</p><button onclick="playMusic()">پخش کن</button> <button onclick="closePanel()">بستن</button>';
   if(kind==='code')panel.innerHTML='<h3>لپ‌تاپ والتر — کدنویسی واقعی</h3><textarea id="code">print("سلام دنیا")\nprint(2 + 3)</textarea><button onclick="runCode()">اجرا کن</button> <button onclick="closePanel()">بستن</button><div id="out"></div>';
   if(kind==='twitter')panel.innerHTML='<h3>توئیتر والتر — خبر امروز</h3>'+
