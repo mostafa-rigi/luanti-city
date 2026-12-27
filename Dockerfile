@@ -7,6 +7,7 @@ USER root
 COPY --from=proxy /src/target/release/lwproxy /usr/local/bin/lwproxy
 COPY start.sh /usr/local/bin/start.sh
 COPY relay.py /usr/local/bin/relay.py
+COPY app.html /usr/local/bin/app.html
 RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
 RUN chmod +x /usr/local/bin/lwproxy /usr/local/bin/start.sh && mkdir -p /data
 ENV HOME=/data
