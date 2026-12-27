@@ -32,7 +32,7 @@ EOF
 cat > /data/settings.toml <<EOF
 [[serve]]
 protocol = "ws"
-bind_address = "[::]:$PORT"
+bind_address = "[::]:8081"
 [http_proxy]
 allowed_hosts = []
 EOF
@@ -41,5 +41,6 @@ cd /data
 export HOME=/data
 runuser -u luanti -- /usr/bin/luantiserver --config /data/luanti.conf --world /data/world --gameid minetest_game &
 /usr/local/bin/lwproxy &
+python3 /usr/local/bin/relay.py &
 wait -n
 exit 1
